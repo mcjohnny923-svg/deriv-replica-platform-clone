@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { registerUser, saveAuth } from '@/lib/auth-api';
+import { registerUser, confirmRegistration, saveAuth } from '@/lib/auth-api';
 import { COUNTRIES } from '@/lib/countries';
 
 const Register = () => {
@@ -31,6 +31,9 @@ const Register = () => {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,10 +60,55 @@ const Register = () => {
         phoneNumber: formData.phone,
         country: formData.country || undefined,
       });
+      if ('token' in data) {
+        saveAuth(data);
+        navigate('/dashboard');
+      } else {
+        setPendingEmail(data.email);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingEmail) return;
+    setError(null);
+    setResendMessage(null);
+    setLoading(true);
+    try {
+      const data = await confirmRegistration({ email: pendingEmail, code: code.trim() });
       saveAuth(data);
       navigate('/dashboard');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      setError(err instanceof Error ? err.message : 'Verification failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!pendingEmail) return;
+    setError(null);
+    setResendMessage(null);
+    setLoading(true);
+    try {
+      const fullName = `${formData.firstName} ${formData.lastName}`.trim();
+      await registerUser({
+        email: formData.email,
+        password: formData.password,
+        fullName: fullName || undefined,
+        referralCode: referralCode.trim() || undefined,
+        phoneNumber: formData.phone,
+        country: formData.country || undefined,
+      });
+      setCode('');
+      setResendMessage('A new code has been sent to your email.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not resend the code');
     } finally {
       setLoading(false);
     }
@@ -69,6 +117,85 @@ const Register = () => {
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
+
+  if (pendingEmail) {
+    return (
+      <div className="min-h-screen bg-gray-900 py-12 px-4">
+        <div className="max-w-md mx-auto">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold text-white">Check your email</h1>
+            <p className="mt-2 text-gray-400">
+              We sent a 6-digit code to <span className="text-white font-medium">{pendingEmail}</span>.
+              It expires in 10 minutes.
+            </p>
+          </div>
+
+          <div className="bg-gray-800 p-8 rounded-lg border border-gray-700">
+            <form onSubmit={handleConfirm} className="space-y-6">
+              {error && (
+                <div className="bg-red-500/10 border border-red-500 text-red-400 text-sm rounded-md p-3">
+                  {error}
+                </div>
+              )}
+              {resendMessage && (
+                <div className="bg-green-500/10 border border-green-500 text-green-400 text-sm rounded-md p-3">
+                  {resendMessage}
+                </div>
+              )}
+
+              <div>
+                <Label htmlFor="code" className="text-gray-300">Verification code</Label>
+                <Input
+                  id="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  className="mt-1 bg-gray-700 border-gray-600 text-white text-center text-2xl tracking-widest"
+                  placeholder="123456"
+                  required
+                />
+              </div>
+
+              <Button
+                type="submit"
+                disabled={code.length !== 6 || loading}
+                className="w-full bg-red-600 hover:bg-red-700 text-white py-2 disabled:opacity-50"
+              >
+                {loading ? 'Verifying...' : 'Verify and create account'}
+              </Button>
+            </form>
+
+            <div className="mt-6 text-center space-y-2">
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={loading}
+                className="text-red-500 hover:text-red-400 text-sm font-medium disabled:opacity-50"
+              >
+                Resend code
+              </button>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingEmail(null);
+                    setCode('');
+                    setError(null);
+                    setResendMessage(null);
+                  }}
+                  className="text-gray-400 hover:text-white text-sm"
+                >
+                  Use a different email
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-900 py-12 px-4">

@@ -24,6 +24,11 @@ export interface AuthResponse {
   accounts: AuthAccount[];
 }
 
+export interface PendingRegistrationResponse {
+  message: string;
+  email: string;
+}
+
 const TOKEN_KEY = "auth_token";
 const USER_KEY = "auth_user";
 const ACCOUNTS_KEY = "auth_accounts";
@@ -113,7 +118,7 @@ export async function registerUser(input: {
   referralCode?: string;
   phoneNumber?: string;
   country?: string;
-}): Promise<AuthResponse> {
+}): Promise<AuthResponse | PendingRegistrationResponse> {
   const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -122,6 +127,24 @@ export async function registerUser(input: {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error?.formErrors?.[0] ?? data.error ?? "Registration failed");
+  }
+  return data;
+}
+
+export async function confirmRegistration(input: {
+  email: string;
+  code: string;
+}): Promise<AuthResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/register/confirm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof data.error === "string" ? data.error : "Please enter the 6-digit code from your email"
+    );
   }
   return data;
 }
