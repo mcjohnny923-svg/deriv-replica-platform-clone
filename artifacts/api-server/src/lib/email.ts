@@ -1,35 +1,51 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 
-// SMTP credentials come from environment variables (set as Replit secrets),
-// never hardcoded here or committed to the repo.
-const SMTP_USER = process.env.SMTP_USER;
-const SMTP_PASS = process.env.SMTP_PASS;
+// Credentials come from environment variables (set in Render), never hardcoded.
+const RESEND_API_KEY = process.env.RESEND_API_KEY;
+const EMAIL_FROM = process.env.EMAIL_FROM || "NovBinary <noreply@novbinary.com>";
+// Optional: where replies go (e.g. your Spacemail support inbox).
+const EMAIL_REPLY_TO = process.env.EMAIL_REPLY_TO;
 
-const transporter = nodemailer.createTransport({
-  host: "mail.spacemail.com",
-  port: 465,
-  secure: true, // SSL, matches the 465 port
-  auth: {
-    user: SMTP_USER,
-    pass: SMTP_PASS,
-  },
-});
+const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
 
-export async function sendWelcomeEmail(to: string, name: string | undefined): Promise<void> {
-  if (!SMTP_USER || !SMTP_PASS) {
-    // Not configured yet - log and skip rather than throw, so registration
-    // never fails because of missing email credentials.
-    console.warn("SMTP_USER/SMTP_PASS not set - skipping welcome email");
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function send(opts: { to: string; subject: string; text: string; html: string }): Promise<void> {
+  if (!resend) {
+    console.warn("RESEND_API_KEY not set - skipping email:", opts.subject);
     return;
   }
 
-  const greetingName = name?.trim() || "there";
+  // Resend does not throw on failure, it returns { data, error }.
+  // Throw here so callers see failures instead of silently losing codes.
+  const { error } = await resend.emails.send({
+    from: EMAIL_FROM,
+    to: opts.to,
+    subject: opts.subject,
+    text: opts.text,
+    html: opts.html,
+    ...(EMAIL_REPLY_TO ? { replyTo: EMAIL_REPLY_TO } : {}),
+  });
 
-  await transporter.sendMail({
-    from: `"NovBinary" <${SMTP_USER}>`,
+  if (error) {
+    console.error("Resend error:", error);
+    throw new Error(`Failed to send email: ${error.message}`);
+  }
+}
+
+export async function sendWelcomeEmail(to: string, name: string | undefined): Promise<void> {
+  const greetingName = escapeHtml(name?.trim() || "there");
+
+  await send({
     to,
     subject: "Welcome to NovBinary",
-    text: `Hi ${greetingName},\n\nWelcome to NovBinary! Your account has been created successfully.\n\nYou now have a Demo account with USD 10,000 virtual balance to practice with, and a Real account ready whenever you're ready to trade with real funds.\n\nIf you have any questions, just reply to this email.\n\n- The NovBinary Team`,
+    text: `Hi ${name?.trim() || "there"},\n\nWelcome to NovBinary! Your account has been created successfully.\n\nYou now have a Demo account with USD 10,000 virtual balance to practice with, and a Real account ready whenever you're ready to trade with real funds.\n\nIf you have any questions, just reply to this email.\n\n- The NovBinary Team`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
         <h2 style="color: #dc2626;">Welcome to NovBinary</h2>
@@ -44,21 +60,12 @@ export async function sendWelcomeEmail(to: string, name: string | undefined): Pr
 }
 
 export async function sendVerificationEmail(to: string, code: string, name: string | undefined): Promise<void> {
-  if (!SMTP_USER || !SMTP_PASS) {
-    // Not configured yet - log and skip rather than throw. The route that
-    // calls this treats a thrown error as a hard failure, so this only
-    // silently no-ops in dev-style setups where that's expected.
-    console.warn("SMTP_USER/SMTP_PASS not set - skipping verification email");
-    return;
-  }
+  const greetingName = escapeHtml(name?.trim() || "there");
 
-  const greetingName = name?.trim() || "there";
-
-  await transporter.sendMail({
-    from: `"NovBinary" <${SMTP_USER}>`,
+  await send({
     to,
     subject: "Your NovBinary verification code",
-    text: `Hi ${greetingName},\n\nYour verification code is: ${code}\n\nThis code expires in 10 minutes. If you didn't request this, you can safely ignore this email.\n\n- The NovBinary Team`,
+    text: `Hi ${name?.trim() || "there"},\n\nYour verification code is: ${code}\n\nThis code expires in 10 minutes. If you didn't request this, you can safely ignore this email.\n\n- The NovBinary Team`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
         <h2 style="color: #dc2626;">Verify your email</h2>
@@ -74,12 +81,7 @@ export async function sendVerificationEmail(to: string, code: string, name: stri
 }
 
 export async function sendPasswordResetEmail(to: string, code: string): Promise<void> {
-  if (!SMTP_USER || !SMTP_PASS) {
-    console.warn("SMTP_USER/SMTP_PASS not set - skipping password reset email");
-    return;
-  }
-  await transporter.sendMail({
-    from: `"NovBinary" <${SMTP_USER}>`,
+  await send({
     to,
     subject: "Your NovBinary password reset code",
     text: `Your password reset code is ${code}. It expires in 15 minutes. If you did not ask for this, ignore this email and your password will stay the same.`,
