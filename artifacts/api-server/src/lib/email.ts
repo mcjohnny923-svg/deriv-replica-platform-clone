@@ -118,3 +118,33 @@ export async function sendPartnerWithdrawalEmail(
     `,
   });
 }
+
+export async function sendPartnerPayoutPaidEmail(
+  to: string,
+  name: string | undefined,
+  amount: string | number,
+  phoneNumber: string | null | undefined,
+): Promise<void> {
+  const greetingName = escapeHtml(name?.trim() || "there");
+  const safeAmount = escapeHtml(String(amount));
+  const maskedPhone =
+    phoneNumber && phoneNumber.length >= 7
+      ? `${phoneNumber.slice(0, 4)}****${phoneNumber.slice(-3)}`
+      : "your registered M-Pesa number";
+
+  await send({
+    to,
+    subject: "Your NovBinary withdrawal has been paid",
+    text: `Hi ${name?.trim() || "there"},\n\nGood news! Your partner commission withdrawal of USD ${amount} has been paid out to your M-Pesa number ${maskedPhone}.\n\nIt should appear in your M-Pesa shortly. If you do not see it, please reply to this email and we will help you.\n\nThank you for partnering with NovBinary.\n\n- The NovBinary Team`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+        <h2 style="color: #dc2626;">Withdrawal paid</h2>
+        <p>Hi ${greetingName},</p>
+        <p>Good news! Your partner commission withdrawal of <strong>USD ${safeAmount}</strong> has been paid out to your M-Pesa number <strong>${escapeHtml(maskedPhone)}</strong>.</p>
+        <p>It should appear in your M-Pesa shortly. If you do not see it, please reply to this email and we will help you.</p>
+        <p style="margin-top: 24px; color: #666;">Thank you for partnering with NovBinary.</p>
+        <p style="color: #666;">- The NovBinary Team</p>
+      </div>
+    `,
+  });
+}

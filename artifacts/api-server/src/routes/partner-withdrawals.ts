@@ -3,6 +3,7 @@ import { z } from "zod";
 import { eq, and, desc } from "drizzle-orm";
 import { db, usersTable, partnerWithdrawalsTable } from "@workspace/db";
 import { adminAuth } from "../middlewares/adminAuth";
+import { sendPartnerPayoutPaidEmail } from "../lib/email";
 
 const router: IRouter = Router();
 
@@ -50,6 +51,25 @@ router.post("/:id/resolve", adminAuth, async (req: Request, res: Response) => {
     res.status(404).json({ error: "Request not found or already resolved" });
     return;
   }
+  if (newStatus === "paid") {
+    // Fire-and-forget: a failed email must never block or undo the payout.
+    const withdrawal = updated[0];
+    db.query.usersTable
+      .findFirst({ where: eq(usersTable.id, withdrawal.partnerUserId) })
+      .then((partner) => {
+        if (!partner) return;
+        return sendPartnerPayoutPaidEmail(
+          partner.email,
+          partner.fullName ?? undefined,
+          String(withdrawal.amount),
+          partner.phoneNumber,
+        );
+      })
+      .catch((err) => {
+        console.error("Failed to send partner payout email:", err);
+      });
+  }
+
   res.json({ ok: true, status: newStatus });
 });
 
