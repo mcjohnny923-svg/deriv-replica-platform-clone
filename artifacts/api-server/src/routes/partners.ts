@@ -11,7 +11,7 @@ import { authenticate, type AuthedRequest } from "../middlewares/authenticate";
 const router: IRouter = Router();
 router.use(authenticate);
 
-const MIN_WITHDRAWAL_USD = 5;
+const MIN_WITHDRAWAL_USD = 2;
 
 const toCents = (v: string | number) => Math.round(Number(v) * 100);
 const fromCents = (c: number) => (c / 100).toFixed(2);
