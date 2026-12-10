@@ -88,3 +88,33 @@ export async function sendPasswordResetEmail(to: string, code: string): Promise<
     html: `<p>Your password reset code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p><p>It expires in 15 minutes. If you did not ask for this, ignore this email and your password will stay the same.</p>`,
   });
 }
+
+export async function sendPartnerWithdrawalEmail(
+  to: string,
+  name: string | undefined,
+  amount: string | number,
+  phoneNumber: string | null | undefined,
+): Promise<void> {
+  const greetingName = escapeHtml(name?.trim() || "there");
+  const safeAmount = escapeHtml(String(amount));
+  const maskedPhone =
+    phoneNumber && phoneNumber.length >= 7
+      ? `${phoneNumber.slice(0, 4)}****${phoneNumber.slice(-3)}`
+      : "your registered M-Pesa number";
+
+  await send({
+    to,
+    subject: "Your NovBinary withdrawal request is being processed",
+    text: `Hi ${name?.trim() || "there"},\n\nYour partner commission withdrawal request of USD ${amount} has been received and is being processed.\n\nThis will take a few hours, and the funds will be sent to your M-Pesa number ${maskedPhone}.\n\nIf you did not make this request, please contact us right away by replying to this email.\n\n- The NovBinary Team`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+        <h2 style="color: #dc2626;">Withdrawal request received</h2>
+        <p>Hi ${greetingName},</p>
+        <p>Your partner commission withdrawal request of <strong>USD ${safeAmount}</strong> is being processed.</p>
+        <p>This will take a <strong>few hours</strong>, and the funds will be sent to your M-Pesa number <strong>${escapeHtml(maskedPhone)}</strong>.</p>
+        <p style="color: #666;">If you did not make this request, please contact us right away by replying to this email.</p>
+        <p style="margin-top: 24px; color: #666;">- The NovBinary Team</p>
+      </div>
+    `,
+  });
+}

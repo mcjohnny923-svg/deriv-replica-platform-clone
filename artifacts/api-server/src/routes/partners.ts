@@ -1,3 +1,4 @@
+import { sendPartnerWithdrawalEmail } from "../lib/email";
 import { Router, type IRouter, type Response } from "express";
 import { eq } from "drizzle-orm";
 import {
@@ -111,6 +112,16 @@ router.post("/withdraw", async (req: AuthedRequest, res: Response) => {
     res.status(400).json({ error: "You already have a pending withdrawal request." });
     return;
   }
+
+  // Fire-and-forget: a failed email must never fail the withdrawal request.
+  sendPartnerWithdrawalEmail(
+    user.email,
+    user.fullName ?? undefined,
+    fromCents(b.availableCents),
+    user.phoneNumber,
+  ).catch((err) => {
+    console.error("Failed to send partner withdrawal email:", err);
+  });
 
   res.status(201).json({ ok: true, amount: fromCents(b.availableCents) });
 });
