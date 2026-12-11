@@ -16,6 +16,16 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+const LOGO_URL = process.env.EMAIL_LOGO_URL || "https://novbinary.com/email-logo.png";
+
+// Wraps every email in a centered container with the logo at the top.
+function withLogo(html: string): string {
+  return `<div style="max-width: 480px; margin: 0 auto; font-family: Arial, sans-serif;">
+    <div style="padding: 16px 0;"><img src="${LOGO_URL}" alt="NovBinary" width="56" height="56" style="display: block; border-radius: 50%;" /></div>
+    ${html}
+  </div>`;
+}
+
 async function send(opts: { to: string; subject: string; text: string; html: string }): Promise<void> {
   if (!resend) {
     console.warn("RESEND_API_KEY not set - skipping email:", opts.subject);
@@ -29,7 +39,7 @@ async function send(opts: { to: string; subject: string; text: string; html: str
     to: opts.to,
     subject: opts.subject,
     text: opts.text,
-    html: opts.html,
+    html: withLogo(opts.html),
     ...(EMAIL_REPLY_TO ? { replyTo: EMAIL_REPLY_TO } : {}),
   });
 
