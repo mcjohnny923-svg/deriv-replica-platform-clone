@@ -33,8 +33,10 @@ const TOKEN_KEY = "auth_token";
 const USER_KEY = "auth_user";
 const ACCOUNTS_KEY = "auth_accounts";
 const ACTIVE_TYPE_KEY = "auth_active_account_type";
+const TOKEN_SESSION_KEY = "auth_token_session";
 
 export function saveAuth(data: AuthResponse) {
+  localStorage.removeItem(TOKEN_SESSION_KEY);
   localStorage.setItem(TOKEN_KEY, data.token);
   localStorage.setItem(USER_KEY, JSON.stringify(data.user));
   localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(data.accounts));
@@ -100,6 +102,7 @@ export function clearAuth() {
   localStorage.removeItem(USER_KEY);
   localStorage.removeItem(ACCOUNTS_KEY);
   localStorage.removeItem(ACTIVE_TYPE_KEY);
+  localStorage.removeItem(TOKEN_SESSION_KEY);
   window.dispatchEvent(new Event("auth-changed"));
 }
 
@@ -296,4 +299,25 @@ export async function revokeTradingToken(): Promise<void> {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Failed to revoke trading token");
+}
+
+export function isTokenSession(): boolean {
+  return localStorage.getItem(TOKEN_SESSION_KEY) === "1";
+}
+
+// Signs in with a trading token. A token can only call a few routes, so we
+// check it with /auth/accounts and keep no user details for this session.
+export async function loginWithToken(token: string): Promise<void> {
+  if (!token) throw new Error("Paste your trading token");
+  const res = await fetch(`${API_BASE_URL}/api/auth/accounts`, {
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? "Token sign-in failed");
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.removeItem(USER_KEY);
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(data.accounts ?? []));
+  localStorage.setItem(ACTIVE_TYPE_KEY, "demo");
+  localStorage.setItem(TOKEN_SESSION_KEY, "1");
+  window.dispatchEvent(new Event("auth-changed"));
 }

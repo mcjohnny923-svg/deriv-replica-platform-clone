@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { loginUser, saveAuth } from '@/lib/auth-api';
+import { loginUser, saveAuth, loginWithToken } from '@/lib/auth-api';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -15,6 +15,11 @@ const Login = () => {
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [searchParams] = useSearchParams();
+  const tokenLoginVisible = searchParams.get('token') === '1';
+  const [tokenInput, setTokenInput] = useState('');
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [tokenLoading, setTokenLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,6 +33,20 @@ const Login = () => {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTokenSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTokenError(null);
+    setTokenLoading(true);
+    try {
+      await loginWithToken(tokenInput.trim());
+      navigate('/dashboard');
+    } catch (err) {
+      setTokenError(err instanceof Error ? err.message : 'Token sign-in failed');
+    } finally {
+      setTokenLoading(false);
     }
   };
 
@@ -123,6 +142,38 @@ const Login = () => {
             </p>
           </div>
         </div>
+
+        {tokenLoginVisible && (
+          <form onSubmit={handleTokenSubmit} className="bg-gray-800 p-6 rounded-lg border border-gray-700 space-y-3">
+            <Label htmlFor="trading-token" className="text-gray-600 dark:text-gray-300">Sign in with a trading token</Label>
+            <p className="text-xs text-gray-400">
+              Trade-only access. A token can view balances and trades and place trades. It cannot withdraw,
+              deposit or change settings.
+            </p>
+            {tokenError && (
+              <div className="bg-red-500/10 border border-red-500 text-red-400 text-sm rounded-md p-3">
+                {tokenError}
+              </div>
+            )}
+            <Input
+              id="trading-token"
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              className="bg-gray-700 border-gray-600 text-gray-900 dark:text-white font-mono text-xs"
+              placeholder="nbt_..."
+              autoComplete="off"
+              required
+            />
+            <Button
+              type="submit"
+              disabled={tokenLoading}
+              className="w-full bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
+            >
+              {tokenLoading ? 'Checking...' : 'Use token'}
+            </Button>
+          </form>
+        )}
 
         {/* Demo Account */}
         <div className="text-center">

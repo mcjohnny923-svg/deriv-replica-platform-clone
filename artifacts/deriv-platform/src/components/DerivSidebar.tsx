@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getActiveAccountType, getToken } from '@/lib/auth-api';
+import { isTokenSession } from '@/lib/auth-api';
 
 interface DerivSidebarProps {
   isOpen: boolean;
@@ -24,11 +25,13 @@ const DerivSidebar = ({ isOpen, onToggle }: DerivSidebarProps) => {
   const location = useLocation();
   const [activeType, setActiveType] = useState<'demo' | 'real'>(getActiveAccountType());
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(getToken() !== null);
+  const [tokenSession, setTokenSession] = useState<boolean>(isTokenSession());
 
   useEffect(() => {
     const refresh = () => {
       setActiveType(getActiveAccountType());
       setIsLoggedIn(getToken() !== null);
+      setTokenSession(isTokenSession());
     };
     window.addEventListener('auth-changed', refresh);
     window.addEventListener('storage', refresh);
@@ -83,9 +86,12 @@ const DerivSidebar = ({ isOpen, onToggle }: DerivSidebarProps) => {
         </div>
 
         {/* Navigation items */}
+        {tokenSession && isOpen && (
+          <div className="mx-4 mt-3 text-xs text-amber-500">Trade-only session</div>
+        )}
         <nav className="p-4 flex-1 overflow-y-auto">
           <ul className="space-y-2">
-            {menuItems.map((item) => (
+            {menuItems.filter((item) => !tokenSession || ['/dashboard', '/automate'].includes(item.path)).map((item) => (
               <li key={item.path}>
                 <Link
                   to={item.path}
@@ -105,7 +111,7 @@ const DerivSidebar = ({ isOpen, onToggle }: DerivSidebarProps) => {
           <div className="my-4 border-t border-gray-200 dark:border-[#323738]" />
 
           <ul className="space-y-2">
-            {accountItems.map((item) => (
+            {(tokenSession ? [] : accountItems).map((item) => (
               <li key={item.path}>
                 <Link
                   to={item.path}
