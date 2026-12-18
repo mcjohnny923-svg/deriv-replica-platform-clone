@@ -16,6 +16,10 @@ import {
   updateProfile,
   changePassword,
   updateStoredUserFields,
+  getTradingTokenStatus,
+  generateTradingToken,
+  revokeTradingToken,
+  type TradingTokenStatus,
   type AuthAccount,
 } from '@/lib/auth-api';
 
@@ -113,6 +117,49 @@ const Profile = () => {
       toast.error(err instanceof Error ? err.message : 'Failed to change password');
     } finally {
       setPwSaving(false);
+    }
+  };
+
+  const [tokenStatus, setTokenStatus] = useState<TradingTokenStatus | null>(null);
+  const [newToken, setNewToken] = useState<string | null>(null);
+  const [tokenBusy, setTokenBusy] = useState(false);
+
+  useEffect(() => {
+    getTradingTokenStatus()
+      .then(setTokenStatus)
+      .catch(() => {});
+  }, []);
+
+  const handleGenerateToken = async () => {
+    if (
+      tokenStatus?.active &&
+      !window.confirm('This replaces your current token. Anything using the old token will stop working. Continue?')
+    )
+      return;
+    setTokenBusy(true);
+    try {
+      const token = await generateTradingToken();
+      setNewToken(token);
+      setTokenStatus(await getTradingTokenStatus());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create token');
+    } finally {
+      setTokenBusy(false);
+    }
+  };
+
+  const handleRevokeToken = async () => {
+    if (!window.confirm('Turn off your trading token? Anything using it will stop working.')) return;
+    setTokenBusy(true);
+    try {
+      await revokeTradingToken();
+      setNewToken(null);
+      setTokenStatus(await getTradingTokenStatus());
+      toast.success('Trading token turned off');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to revoke token');
+    } finally {
+      setTokenBusy(false);
     }
   };
 
@@ -290,6 +337,65 @@ const Profile = () => {
                       {pwSaving ? 'Saving...' : 'Save new password'}
                     </Button>
                   </div>
+                )}
+              </div>
+            </div>
+
+            {/* Trading token */}
+            <div className="bg-white dark:bg-[#151717] rounded-lg p-4 border border-gray-200 dark:border-[#323738]">
+              <h2 className="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-2 flex items-center">
+                <Shield className="h-4 w-4 mr-2" />
+                Trading token
+              </h2>
+              <p className="text-xs text-gray-400 mb-3">
+                A token lets a bot or tool view your balance and trades and place trades. It can never withdraw
+                money or change your settings.
+              </p>
+              <div className="text-sm mb-3 text-gray-900 dark:text-white">
+                {tokenStatus?.active ? (
+                  <>
+                    <span className="text-green-400">Active</span>
+                    {tokenStatus.createdAt && (
+                      <span className="text-gray-400"> · created {new Date(tokenStatus.createdAt).toLocaleString()}</span>
+                    )}
+                    <div className="text-xs text-gray-400">
+                      Last used: {tokenStatus.lastUsedAt ? new Date(tokenStatus.lastUsedAt).toLocaleString() : 'never'}
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-gray-400">No active token</span>
+                )}
+              </div>
+              {newToken && (
+                <div className="mb-3 p-3 bg-gray-100 dark:bg-[#323738] rounded-lg space-y-2">
+                  <div className="text-xs text-red-400">Copy it now. It will not be shown again.</div>
+                  <input
+                    readOnly
+                    value={newToken}
+                    onFocus={(e) => e.target.select()}
+                    className="w-full bg-white dark:bg-[#151717] border border-gray-300 dark:border-[#414647] rounded px-2 py-2 text-xs font-mono text-gray-900 dark:text-white"
+                  />
+                  <Button
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(newToken)
+                        .then(() => toast.success('Copied'))
+                        .catch(() => toast.error('Copy failed, select and copy it by hand'))
+                    }
+                    className="w-full bg-red-600 hover:bg-red-700 text-white"
+                  >
+                    Copy
+                  </Button>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Button onClick={handleGenerateToken} disabled={tokenBusy} className="flex-1 bg-red-600 hover:bg-red-700 text-white disabled:opacity-50">
+                  {tokenStatus?.active ? 'Replace token' : 'Generate token'}
+                </Button>
+                {tokenStatus?.active && (
+                  <Button variant="outline" onClick={handleRevokeToken} disabled={tokenBusy} className="flex-1">
+                    Revoke
+                  </Button>
                 )}
               </div>
             </div>

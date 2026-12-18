@@ -11,6 +11,8 @@ import {
   setUserAutoWithdraw,
   setMasterPartner,
   setUserReferrer,
+  createUserTradingToken,
+  revokeUserTradingToken,
   type AdminUser,
   type AdminPartner,
 } from '@/lib/admin-api';
@@ -37,6 +39,7 @@ const Admin = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [balanceModalUser, setBalanceModalUser] = useState<AdminUser | null>(null);
+  const [tokenReveal, setTokenReveal] = useState<{ email: string; token: string } | null>(null);
 
   const loadUsers = async (key: string) => {
     setLoading(true);
@@ -136,6 +139,32 @@ const Admin = () => {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update referrer');
+    }
+  };
+
+  const handleGenerateToken = async (user: AdminUser) => {
+    if (
+      !window.confirm(
+        `Create a new trading token for ${user.email}? Any older token stops working and the user is emailed.`,
+      )
+    )
+      return;
+    try {
+      const { token } = await createUserTradingToken(adminKey, user.id);
+      setError('');
+      setTokenReveal({ email: user.email, token });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create trading token');
+    }
+  };
+
+  const handleRevokeToken = async (user: AdminUser) => {
+    if (!window.confirm(`Turn off the trading token for ${user.email}?`)) return;
+    try {
+      const { hadToken } = await revokeUserTradingToken(adminKey, user.id);
+      setError(hadToken ? '' : `${user.email} had no active trading token.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke trading token');
     }
   };
 
@@ -310,6 +339,20 @@ const Admin = () => {
                         >
                           {u.isSuspended ? 'Unsuspend' : 'Suspend'}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateToken(u)}
+                          className="px-3 py-1.5 rounded-md bg-gray-100 dark:bg-[#232728] text-gray-900 dark:text-white text-xs font-medium hover:bg-gray-200 dark:hover:bg-[#2a2f2f] whitespace-nowrap"
+                        >
+                          New token
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRevokeToken(u)}
+                          className="px-3 py-1.5 rounded-md bg-gray-100 dark:bg-[#232728] text-gray-400 text-xs font-medium hover:bg-gray-200 dark:hover:bg-[#2a2f2f] whitespace-nowrap"
+                        >
+                          Revoke token
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -421,6 +464,34 @@ const Admin = () => {
           </div>
         )}
       </div>
+
+      {tokenReveal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#151717] border border-gray-200 dark:border-[#323738] rounded-lg p-5 space-y-3">
+            <div className="font-semibold">Trading token for {tokenReveal.email}</div>
+            <div className="text-sm text-red-400">
+              Copy it now. It is shown only once and cannot be looked up again.
+            </div>
+            <input
+              readOnly
+              value={tokenReveal.token}
+              onFocus={(e) => e.target.select()}
+              className="w-full bg-gray-100 dark:bg-[#323738] border border-gray-300 dark:border-[#414647] rounded px-2 py-2 text-xs font-mono text-gray-900 dark:text-white"
+            />
+            <div className="flex gap-2">
+              <Button
+                onClick={() => navigator.clipboard.writeText(tokenReveal.token).catch(() => {})}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+              >
+                Copy
+              </Button>
+              <Button variant="outline" onClick={() => setTokenReveal(null)} className="flex-1">
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {balanceModalUser && (
         <AdminBalanceModal

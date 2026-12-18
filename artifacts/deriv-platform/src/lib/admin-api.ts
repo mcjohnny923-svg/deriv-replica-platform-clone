@@ -235,3 +235,29 @@ export async function reviewVerificationDoc(
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Failed to review document");
 }
+
+export async function createUserTradingToken(
+  adminKey: string,
+  userId: number,
+): Promise<{ token: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/admin/users/${userId}/trading-token`, {
+    method: "POST",
+    headers: authHeaders(adminKey),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to create trading token");
+  return data;
+}
+
+export async function revokeUserTradingToken(
+  adminKey: string,
+  userId: number,
+): Promise<{ hadToken: boolean }> {
+  const res = await fetch(`${API_BASE_URL}/api/admin/users/${userId}/trading-token`, {
+    method: "DELETE",
+    headers: authHeaders(adminKey),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to revoke trading token");
+  return data;
+}

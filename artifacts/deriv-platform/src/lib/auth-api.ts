@@ -264,3 +264,36 @@ export async function confirmPasswordReset(input: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Failed to reset password");
 }
+
+export interface TradingTokenStatus {
+  active: boolean;
+  createdAt?: string;
+  createdBy?: string;
+  lastUsedAt?: string | null;
+}
+
+export async function getTradingTokenStatus(): Promise<TradingTokenStatus> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/trading-token`, { headers: authHeaders() });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to load trading token status");
+  return data;
+}
+
+export async function generateTradingToken(): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/trading-token`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to create trading token");
+  return data.token;
+}
+
+export async function revokeTradingToken(): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/trading-token`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Failed to revoke trading token");
+}
