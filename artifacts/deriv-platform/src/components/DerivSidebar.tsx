@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getActiveAccountType, getToken } from '@/lib/auth-api';
-import { isTokenSession } from '@/lib/auth-api';
+import { isTokenSession, clearAuth } from '@/lib/auth-api';
+import { LogOut } from 'lucide-react';
 
 interface DerivSidebarProps {
   isOpen: boolean;
@@ -59,6 +60,11 @@ const DerivSidebar = ({ isOpen, onToggle }: DerivSidebarProps) => {
   ];
 
   const isActive = (path: string) => location.pathname === path;
+
+  const handleLogout = () => {
+    clearAuth();
+    window.location.href = '/login';
+  };
 
   return (
     <>
@@ -128,6 +134,19 @@ const DerivSidebar = ({ isOpen, onToggle }: DerivSidebarProps) => {
             ))}
           </ul>
         </nav>
+
+        {isLoggedIn && (
+          <div className="shrink-0 px-4 pb-3">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center space-x-3 px-3 py-3 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#323738] hover:text-gray-900 dark:hover:text-white transition-colors"
+            >
+              <LogOut className="h-5 w-5 flex-shrink-0" />
+              {isOpen && <span className="font-medium">Log out</span>}
+            </button>
+          </div>
+        )}
 
         {/* Bottom section - Account info */}
         {isOpen && isLoggedIn && (

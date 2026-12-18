@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, Check, HelpCircle, Menu, RotateCcw } from 'lucide-react';
+import { ChevronDown, Check, HelpCircle, Menu, RotateCcw, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { getStoredAccounts, getActiveAccountType, setActiveAccountType, refreshAccounts, resetDemoBalance, type AuthAccount } from '@/lib/auth-api';
+import { getStoredAccounts, getActiveAccountType, setActiveAccountType, refreshAccounts, resetDemoBalance, clearAuth, type AuthAccount } from '@/lib/auth-api';
 import TopUpModal from '@/components/TopUpModal';
 
 interface DerivHeaderProps {
@@ -63,6 +63,11 @@ const DerivHeader = ({ onMenuClick, balanceRefreshKey, onAccountSwitch }: DerivH
   const displayCurrency = activeAccount?.currency ?? 'USD';
   const typeColorClass = activeType === 'real' ? 'text-green-500' : 'text-orange-400';
   const isLoggedIn = accounts.length > 0;
+
+  const handleLogout = () => {
+    clearAuth();
+    window.location.href = '/login';
+  };
 
   const handleSwitch = (type: 'demo' | 'real') => {
     setActiveAccountType(type);
@@ -189,6 +194,14 @@ const DerivHeader = ({ onMenuClick, balanceRefreshKey, onAccountSwitch }: DerivH
                   </div>
                 );
               })}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex items-center gap-2 w-full px-4 py-3 text-sm text-red-500 border-t border-gray-300 dark:border-[#414647] hover:bg-gray-200 dark:hover:bg-[#414647] transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
             </div>
           )}
         </div>
