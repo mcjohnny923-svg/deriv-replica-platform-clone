@@ -14,6 +14,7 @@ import {
   getStoredAccount,
   refreshAccounts,
   updateProfile,
+  requestPhoneChangeCode,
   changePassword,
   updateStoredUserFields,
   getTradingTokenStatus,
@@ -57,6 +58,25 @@ const Profile = () => {
     setProfile((prev) => ({ ...prev, [field]: value }));
   };
 
+  const [phoneCode, setPhoneCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const currentPhone = storedUser?.phoneNumber ?? '';
+  const phoneChangeNeedsCode = !!currentPhone && !!profile.phone && profile.phone !== currentPhone;
+
+  const handleSendPhoneCode = async () => {
+    setSendingCode(true);
+    try {
+      await requestPhoneChangeCode(profile.phone);
+      setCodeSent(true);
+      toast.success('We emailed a 6-digit code to your registered email.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send code');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
   const handleSaveProfile = async () => {
     const fullName = `${profile.firstName} ${profile.lastName}`.trim();
     setSavingProfile(true);
@@ -65,8 +85,11 @@ const Profile = () => {
         fullName: fullName || undefined,
         country: profile.country || undefined,
         phoneNumber: profile.phone || undefined,
+        code: phoneChangeNeedsCode ? phoneCode || undefined : undefined,
       });
       updateStoredUserFields(result);
+      setPhoneCode('');
+      setCodeSent(false);
       toast.success('Profile updated.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update profile');
@@ -258,6 +281,25 @@ const Profile = () => {
                     className="mt-1 bg-gray-100 dark:bg-[#323738] border-gray-300 dark:border-[#414647] text-gray-900 dark:text-white"
                   />
                 </div>
+                {phoneChangeNeedsCode && (
+                  <div className="p-3 bg-gray-100 dark:bg-[#323738] rounded-lg space-y-2">
+                    <div className="text-xs text-gray-600 dark:text-gray-300">
+                      To change your phone number, enter the 6-digit code we email to your registered address.
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        value={phoneCode}
+                        onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="6-digit code"
+                        inputMode="numeric"
+                        maxLength={6}
+                      />
+                      <Button type="button" variant="outline" onClick={handleSendPhoneCode} disabled={sendingCode}>
+                        {codeSent ? 'Resend' : 'Send code'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <Label className="text-gray-600 dark:text-gray-300 text-xs">Country</Label>
                   <Input

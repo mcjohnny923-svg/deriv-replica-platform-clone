@@ -185,6 +185,7 @@ export async function updateProfile(input: {
   fullName?: string;
   country?: string;
   phoneNumber?: string;
+  code?: string;
 }): Promise<{ fullName: string | null; country: string | null; phoneNumber: string | null }> {
   const res = await fetch(`${API_BASE_URL}/api/auth/profile`, {
     method: "PATCH",
@@ -320,4 +321,17 @@ export async function loginWithToken(token: string): Promise<void> {
   localStorage.setItem(ACTIVE_TYPE_KEY, "demo");
   localStorage.setItem(TOKEN_SESSION_KEY, "1");
   window.dispatchEvent(new Event("auth-changed"));
+}
+
+export async function requestPhoneChangeCode(phoneNumber: string): Promise<{ codeRequired: boolean }> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/phone-change/request`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ phoneNumber }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error?.formErrors?.[0] ?? data.error ?? "Failed to send code");
+  }
+  return data;
 }

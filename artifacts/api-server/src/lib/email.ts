@@ -186,3 +186,22 @@ export async function sendTradingTokenChangedEmail(
     `,
   });
 }
+
+export async function sendPhoneChangeCodeEmail(to: string, code: string, newPhone: string): Promise<void> {
+  const masked = "*".repeat(Math.max(newPhone.length - 3, 0)) + newPhone.slice(-3);
+  await send({
+    to,
+    subject: "Your NovBinary phone number change code",
+    text: `Someone asked to change the phone number on your NovBinary account to ${masked}.\n\nYour code is: ${code}\n\nIt expires in 10 minutes. If this was not you, do not share the code, and change your password now.\n\n- The NovBinary Team`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+        <h2 style="color: #dc2626;">Phone number change</h2>
+        <p>Someone asked to change the phone number on your NovBinary account to <strong>${masked}</strong>.</p>
+        <p style="font-size: 28px; letter-spacing: 6px; font-weight: bold;">${code}</p>
+        <p>This code expires in 10 minutes.</p>
+        <p style="color: #666;">If this was not you, do not share the code, and change your password now.</p>
+        <p style="margin-top: 24px; color: #666;">- The NovBinary Team</p>
+      </div>
+    `,
+  });
+}

@@ -7,6 +7,8 @@ import { generateReferralCode } from "../lib/referral";
 import { authenticate, type AuthedRequest } from "../middlewares/authenticate";
 import { sendWelcomeEmail, sendVerificationEmail } from "../lib/email";
 import { createTradingToken, revokeTradingToken, getTradingTokenStatus } from "../lib/trading-tokens";
+import { createPhoneChangeCode, checkPhoneChange } from "../lib/phone-change";
+import { sendPhoneChangeCodeEmail } from "../lib/email";
 
 const router: IRouter = Router();
 
@@ -342,12 +344,50 @@ const phoneSchema = z.object({
   phoneNumber: z.string().regex(/^254\d{9}$/, "Phone must be in 2547XXXXXXXX format"),
 });
 
+router.post("/phone-change/request", authenticate, async (req: AuthedRequest, res) => {
+  const parsed = phoneSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+  const { phoneNumber } = parsed.data;
+  const user = await db.query.usersTable.findFirst({ where: eq(usersTable.id, req.userId!) });
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+  if (!user.phoneNumber || user.phoneNumber === phoneNumber) {
+    return res.json({ codeRequired: false });
+  }
+  const taken = await db.query.usersTable.findFirst({
+    where: eq(usersTable.phoneNumber, phoneNumber),
+  });
+  if (taken) {
+    return res.status(409).json({ error: "This phone number is already linked to another account" });
+  }
+  const result = await createPhoneChangeCode(req.userId!, phoneNumber);
+  if (!result.ok) {
+    return res
+      .status(429)
+      .json({ error: `Please wait ${result.waitSeconds} seconds before asking for another code` });
+  }
+  try {
+    await sendPhoneChangeCodeEmail(user.email, result.code, phoneNumber);
+  } catch (err) {
+    console.error("Failed to send phone change code:", err);
+    return res.status(502).json({ error: "Could not send the code email. Try again shortly." });
+  }
+  return res.json({ codeRequired: true, message: "We emailed a 6-digit code to your registered email." });
+});
+
 router.patch("/phone", authenticate, async (req: AuthedRequest, res) => {
   const parsed = phoneSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
   }
   const { phoneNumber } = parsed.data;
+  const phoneCheck = await checkPhoneChange(req.userId!, phoneNumber, (req.body as any)?.code);
+  if (!phoneCheck.ok) {
+    return res.status(phoneCheck.status).json({ error: phoneCheck.error });
+  }
 
   const existing = await db.query.usersTable.findFirst({
     where: eq(usersTable.phoneNumber, phoneNumber),
@@ -376,6 +416,12 @@ router.patch("/profile", authenticate, async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: parsed.error.flatten() });
   }
   const { fullName, country, phoneNumber } = parsed.data;
+  if (phoneNumber !== undefined) {
+    const phoneCheck = await checkPhoneChange(req.userId!, phoneNumber, (req.body as any)?.code);
+    if (!phoneCheck.ok) {
+      return res.status(phoneCheck.status).json({ error: phoneCheck.error });
+    }
+  }
 
   if (phoneNumber) {
     const existing = await db.query.usersTable.findFirst({
