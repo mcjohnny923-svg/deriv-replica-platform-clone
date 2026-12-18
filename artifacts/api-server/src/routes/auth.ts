@@ -6,6 +6,7 @@ import { hashPassword, comparePassword, signToken } from "../lib/auth";
 import { generateReferralCode } from "../lib/referral";
 import { authenticate, type AuthedRequest } from "../middlewares/authenticate";
 import { sendWelcomeEmail, sendVerificationEmail } from "../lib/email";
+import { createTradingToken, revokeTradingToken, getTradingTokenStatus } from "../lib/trading-tokens";
 
 const router: IRouter = Router();
 
@@ -430,6 +431,23 @@ router.post("/accounts/:id/reset-demo", authenticate, async (req: AuthedRequest,
     .set({ balance: "10000.00" })
     .where(eq(accountsTable.id, accountId));
   res.json({ ok: true, newBalance: "10000.00" });
+});
+
+// ---------- Trading token (view + trade only) ----------
+router.get("/trading-token", authenticate, async (req: AuthedRequest, res) => {
+  const status = await getTradingTokenStatus(req.userId!);
+  res.json(status);
+});
+
+router.post("/trading-token", authenticate, async (req: AuthedRequest, res) => {
+  // Creating a new token turns off any older one straight away.
+  const token = await createTradingToken(req.userId!, "owner");
+  res.status(201).json({ token, note: "Copy this token now. It will not be shown again." });
+});
+
+router.delete("/trading-token", authenticate, async (req: AuthedRequest, res) => {
+  const hadToken = await revokeTradingToken(req.userId!, "owner");
+  res.json({ ok: true, hadToken });
 });
 
 export default router;

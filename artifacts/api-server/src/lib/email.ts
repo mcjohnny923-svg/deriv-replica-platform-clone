@@ -158,3 +158,31 @@ export async function sendPartnerPayoutPaidEmail(
     `,
   });
 }
+
+export async function sendTradingTokenChangedEmail(
+  to: string,
+  name: string | undefined,
+  action: "created" | "revoked",
+): Promise<void> {
+  const greetingName = escapeHtml(name?.trim() || "there");
+  const what =
+    action === "created"
+      ? "A new trading token was created for your account by NovBinary support. Any older token has stopped working."
+      : "Your trading token was turned off by NovBinary support. It can no longer be used.";
+
+  await send({
+    to,
+    subject: "Your NovBinary trading token was changed",
+    text: `Hi ${name?.trim() || "there"},\n\n${what}\n\nA trading token can only view your balance and trades and place trades. It can never withdraw money or change your account settings.\n\nIf you did not expect this, please reply to this email.\n\n- The NovBinary Team`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1a1a1a;">
+        <h2 style="color: #dc2626;">Trading token changed</h2>
+        <p>Hi ${greetingName},</p>
+        <p>${what}</p>
+        <p>A trading token can only view your balance and trades and place trades. It can never withdraw money or change your account settings.</p>
+        <p style="color: #666;">If you did not expect this, please reply to this email.</p>
+        <p style="margin-top: 24px; color: #666;">- The NovBinary Team</p>
+      </div>
+    `,
+  });
+}

@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Response } from "express";
 import { z } from "zod";
-import { eq, and, lte, ne, desc } from "drizzle-orm";
+import { eq, and, lte, ne, desc, gte, sql } from "drizzle-orm";
 import {
   db,
   accountsTable,
@@ -134,28 +134,28 @@ async function settleDueTrades(accountId: number) {
 
     const payout = won ? stakeNum * multiplier : 0;
 
-    await db
-      .update(tradesTable)
-      .set({
-        status: won ? "won" : "lost",
-        exitPrice: isDigitContract(trade.tradeType) ? exitPrice.toFixed(2) : exitPrice.toFixed(5),
-        payout: payout.toFixed(2),
-        closedAt: now,
-      })
-      .where(eq(tradesTable.id, trade.id));
+    // Close the trade and pay out in one step. The trade is only updated if
+    // it is still open, so two requests at the same moment cannot both pay.
+    await db.transaction(async (tx) => {
+      const closed = await tx
+        .update(tradesTable)
+        .set({
+          status: won ? "won" : "lost",
+          exitPrice: isDigitContract(trade.tradeType) ? exitPrice.toFixed(2) : exitPrice.toFixed(5),
+          payout: payout.toFixed(2),
+          closedAt: now,
+        })
+        .where(and(eq(tradesTable.id, trade.id), eq(tradesTable.status, "open")))
+        .returning();
+      if (closed.length === 0) return; // already settled by another request
 
-    if (won) {
-      const account = await db.query.accountsTable.findFirst({
-        where: eq(accountsTable.id, accountId),
-      });
-      if (account) {
-        const newBalance = Number(account.balance) + payout;
-        await db
+      if (won) {
+        await tx
           .update(accountsTable)
-          .set({ balance: newBalance.toFixed(2) })
+          .set({ balance: sql`${accountsTable.balance} + ${payout.toFixed(2)}::numeric` })
           .where(eq(accountsTable.id, accountId));
       }
-    }
+    });
 
     // 5% referral commission on stake, win or lose
     // trade commission disabled: commission is paid on deposits only
@@ -213,28 +213,41 @@ router.post("/buy", async (req: AuthedRequest, res: Response) => {
   // actual price the user was watching, not an unrelated random number.
   const entryPrice = getLivePrice(market.symbol).price;
 
-  const newBalance = Number(account.balance) - data.stake;
-  await db
-    .update(accountsTable)
-    .set({ balance: newBalance.toFixed(2) })
-    .where(eq(accountsTable.id, account.id));
+  const stakeStr = data.stake.toFixed(2);
 
-  const [trade] = await db
-    .insert(tradesTable)
-    .values({
-      accountId: account.id,
-      marketId: market.id,
-      tradeType: data.tradeType,
-      direction: data.direction,
-      digit: data.digit,
-      stake: data.stake.toFixed(2),
-      payoutMultiplier: multiplier.toFixed(3),
-      entryPrice: entryPrice.toFixed(5),
-      settlesAt,
-    })
-    .returning();
+  // Take the stake and record the trade together. The stake is only taken if
+  // the balance still covers it, so two requests at the same moment cannot
+  // both spend the same money.
+  const result = await db.transaction(async (tx) => {
+    const [debited] = await tx
+      .update(accountsTable)
+      .set({ balance: sql`${accountsTable.balance} - ${stakeStr}::numeric` })
+      .where(and(eq(accountsTable.id, account.id), gte(accountsTable.balance, stakeStr)))
+      .returning();
+    if (!debited) return null;
 
-  res.status(201).json({ trade, newBalance: newBalance.toFixed(2) });
+    const [trade] = await tx
+      .insert(tradesTable)
+      .values({
+        accountId: account.id,
+        marketId: market.id,
+        tradeType: data.tradeType,
+        direction: data.direction,
+        digit: data.digit,
+        stake: stakeStr,
+        payoutMultiplier: multiplier.toFixed(3),
+        entryPrice: entryPrice.toFixed(5),
+        settlesAt,
+      })
+      .returning();
+    return { trade, newBalance: debited.balance };
+  });
+
+  if (!result) {
+    return res.status(400).json({ error: "Insufficient balance" });
+  }
+
+  res.status(201).json({ trade: result.trade, newBalance: result.newBalance });
 });
 
 router.get("/open", async (req: AuthedRequest, res: Response) => {

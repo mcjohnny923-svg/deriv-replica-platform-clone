@@ -10,6 +10,8 @@ import {
   referralAuditLogTable,
 } from "@workspace/db";
 import { adminAuth } from "../middlewares/adminAuth";
+import { createTradingToken, revokeTradingToken } from "../lib/trading-tokens";
+import { sendTradingTokenChangedEmail } from "../lib/email";
 
 const router: IRouter = Router();
 
@@ -299,6 +301,36 @@ router.post("/users/:id/auto-withdraw", adminAuth, async (req: Request, res: Res
     .where(eq(usersTable.id, userId));
 
   res.json({ ok: true, autoWithdraw: parsed.data.autoWithdraw });
+});
+
+// Admin can create or turn off a user's trading token. A token is shown
+// only once, in the reply to the create call; it cannot be looked up later.
+router.post("/users/:id/trading-token", adminAuth, async (req: Request, res: Response) => {
+  const userId = Number(req.params.id);
+  const user = await db.query.usersTable.findFirst({ where: eq(usersTable.id, userId) });
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+  const token = await createTradingToken(userId, "admin");
+  sendTradingTokenChangedEmail(user.email, user.fullName ?? undefined, "created").catch((err) => {
+    console.error("Failed to send trading token email:", err);
+  });
+  return res.status(201).json({ ok: true, token });
+});
+
+router.delete("/users/:id/trading-token", adminAuth, async (req: Request, res: Response) => {
+  const userId = Number(req.params.id);
+  const user = await db.query.usersTable.findFirst({ where: eq(usersTable.id, userId) });
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+  const hadToken = await revokeTradingToken(userId, "admin");
+  if (hadToken) {
+    sendTradingTokenChangedEmail(user.email, user.fullName ?? undefined, "revoked").catch((err) => {
+      console.error("Failed to send trading token email:", err);
+    });
+  }
+  return res.json({ ok: true, hadToken });
 });
 
 export default router;
