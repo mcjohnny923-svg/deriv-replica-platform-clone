@@ -16,7 +16,7 @@ const Login = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchParams] = useSearchParams();
-  const tokenLoginVisible = searchParams.get('token') === '1';
+  const tokenLoginVisible = searchParams.get('token') !== '0';
   const [tokenInput, setTokenInput] = useState('');
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(false);
